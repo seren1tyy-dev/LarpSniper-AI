@@ -12,7 +12,7 @@ def token(**overrides):
 
 
 def stats(**overrides):
-    data = {"mint": "A" * 32, "buys": 5, "buy_volume_sol": 2, "creator_holding_pct": 4}
+    data = {"mint": "A" * 32, "buys": 5, "buy_volume_sol": 2, "creator_holding_pct": 4, "top10_holding_pct": 42}
     data.update(overrides)
     return CandidateStats(**data)
 
