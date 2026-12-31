@@ -2,12 +2,15 @@ import argparse
 import asyncio
 import logging
 import time
+from collections import defaultdict
+from datetime import datetime, timezone
 
 from rich.console import Console
 from rich.logging import RichHandler
 
 from .config import Settings
 from .feed import PumpPortalFeed
+from .models import CandidateStats, TokenLaunch
 from .paper import PaperBroker
 from .risk import RiskManager
 from .strategy import SniperStrategy
@@ -20,29 +23,91 @@ async def run(settings: Settings) -> None:
     strategy = SniperStrategy(settings)
     risk = RiskManager(settings)
     broker = PaperBroker(settings)
+    tokens: dict[str, TokenLaunch] = {}
+    stats: dict[str, CandidateStats] = {}
+    subscribed: set[str] = set()
     console.print("[bold green]LarpSniper AI[/bold green] — PAPER MODE")
-    console.print("Listening for new launches. No transactions will be signed or sent.")
-    async for token in feed.launches():
-        # A new-launch event alone is not enough to enter: enrichment is required.
-        from .models import CandidateStats
-        stats = CandidateStats(mint=token.mint)
-        decision = strategy.evaluate(token, stats)
-        broker.record_candidate(token.mint, decision.reason, decision.accepted)
+    console.print("Live public feed; paper fills only. No signing or transaction broadcast.")
+    async for event in feed.events():
+        kind = str(event.get("txType") or event.get("type") or "").lower()
+        mint = event.get("mint")
+        if not isinstance(mint, str):
+            continue
+        now = datetime.now(timezone.utc)
+        if kind in {"create", "newtoken", "new_token"} or ("name" in event and "symbol" in event):
+            try:
+                token = TokenLaunch(
+                    mint=mint, name=str(event.get("name", "")), symbol=str(event.get("symbol", "")),
+                    creator=str(event.get("traderPublicKey", event.get("creator", ""))),
+                    uri=str(event.get("uri", "")),
+                    market_cap_sol=event.get(" marketCapSol") or event.get("marketCapSol"),
+                    v_sol_in_bonding_curve=event.get("vSolInBondingCurve"),
+                    v_tokens_in_bonding_curve=event.get("vTokensInBondingCurve"),
+                    created_at=now,
+                )
+            except Exception as exc:
+                logging.debug("Invalid launch: %s", exc)
+                continue
+            tokens[mint] = token
+            stats[mint] = CandidateStats(mint=mint, first_seen=now,
+                v_sol_in_bonding_curve=token.v_sol_in_bonding_curve,
+                v_tokens_in_bonding_curve=token.v_tokens_in_bonding_curve)
+            console.print(f"[cyan]NEW[/cyan] {token.symbol or mint[:8]} {mint}")
+            continue
+        if mint not in tokens:
+            continue
+        current = stats[mint]
+        tx_type = kind
+        amount = event.get("solAmount")
+        try:
+            sol_amount = float(amount) if amount is not None else 0.0
+        except (ValueError, TypeError):
+            sol_amount = 0.0
+        if tx_type == "buy":
+            current.buys += 1
+            current.buy_volume_sol += sol_amount
+        elif tx_type == "sell":
+            current.sells += 1
+            current.sell_volume_sol += sol_amount
+        trader = event.get("traderPublicKey")
+        if isinstance(trader, str) and trader:
+            current.unique_traders.add(trader)
+        current.last_price_market_cap_sol = event.get("marketCapSol")
+        current.v_sol_in_bonding_curve = event.get("vSolInBondingCurve")
+        current.v_tokens_in_bonding_curve = event.get("vTokensInBondingCurve")
+        decision = strategy.evaluate(tokens[mint], current)
+        broker.record_candidate(mint, decision.reason, decision.accepted, decision.score)
         if decision.accepted:
             gate = risk.authorize_entry(time.monotonic(), settings.risk_max_trade_sol)
-            console.print(f"{token.symbol or token.mint[:8]}: {gate.reason}")
-            if gate.allowed:
-                risk.record_entry(time.monotonic())
+            if gate.allowed and current.last_price_market_cap_sol:
+                result = broker.simulate_buy(mint, gate.allocation_sol,
+                    current.last_price_market_cap_sol)
+                console.print(f"[green]PAPER[/green] {tokens[mint].symbol}: "
+                              f"score={decision.score:.1f} {result}")
+                if result["ok"]:
+                    risk.record_entry(time.monotonic())
+                    # One paper entry per mint for now; real exit logic is deliberately absent.
+                    current.creator_holding_pct = 100.0
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="LarpSniper AI")
     parser.add_argument("--check-config", action="store_true")
+    parser.add_argument("--backtest", metavar="JSONL")
+    parser.add_argument("--dashboard", action="store_true")
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, handlers=[RichHandler()])
     settings = Settings()
     if args.check_config:
         console.print("[green]Configuration valid. Trading mode: PAPER ONLY.[/green]")
+        return
+    if args.backtest:
+        from .backtest import run_backtest
+        run_backtest(args.backtest, settings)
+        return
+    if args.dashboard:
+        from .dashboard import launch
+        launch(settings)
         return
     try:
         asyncio.run(run(settings))
