@@ -2,7 +2,6 @@ import argparse
 import asyncio
 import logging
 import time
-from collections import defaultdict
 from datetime import datetime, timezone
 
 from rich.console import Console
@@ -25,7 +24,7 @@ async def run(settings: Settings) -> None:
     broker = PaperBroker(settings)
     tokens: dict[str, TokenLaunch] = {}
     stats: dict[str, CandidateStats] = {}
-    subscribed: set[str] = set()
+    entered: set[str] = set()
     console.print("[bold green]LarpSniper AI[/bold green] — PAPER MODE")
     console.print("Live public feed; paper fills only. No signing or transaction broadcast.")
     async for event in feed.events():
@@ -40,7 +39,7 @@ async def run(settings: Settings) -> None:
                     mint=mint, name=str(event.get("name", "")), symbol=str(event.get("symbol", "")),
                     creator=str(event.get("traderPublicKey", event.get("creator", ""))),
                     uri=str(event.get("uri", "")),
-                    market_cap_sol=event.get(" marketCapSol") or event.get("marketCapSol"),
+                    market_cap_sol=event.get("marketCapSol"),
                     v_sol_in_bonding_curve=event.get("vSolInBondingCurve"),
                     v_tokens_in_bonding_curve=event.get("vTokensInBondingCurve"),
                     created_at=now,
@@ -52,42 +51,54 @@ async def run(settings: Settings) -> None:
             stats[mint] = CandidateStats(mint=mint, first_seen=now,
                 v_sol_in_bonding_curve=token.v_sol_in_bonding_curve,
                 v_tokens_in_bonding_curve=token.v_tokens_in_bonding_curve)
+            broker.record({"event": "launch", "mint": mint, "symbol": token.symbol,
+                           "market_cap_sol": token.market_cap_sol})
             console.print(f"[cyan]NEW[/cyan] {token.symbol or mint[:8]} {mint}")
             continue
         if mint not in tokens:
             continue
         current = stats[mint]
-        tx_type = kind
-        amount = event.get("solAmount")
-        try:
-            sol_amount = float(amount) if amount is not None else 0.0
-        except (ValueError, TypeError):
-            sol_amount = 0.0
-        if tx_type == "buy":
+        sol_amount = _number(event.get("solAmount"))
+        token_amount = _number(event.get("tokenAmount"))
+        if kind == "buy":
             current.buys += 1
             current.buy_volume_sol += sol_amount
-        elif tx_type == "sell":
+        elif kind == "sell":
             current.sells += 1
             current.sell_volume_sol += sol_amount
         trader = event.get("traderPublicKey")
         if isinstance(trader, str) and trader:
             current.unique_traders.add(trader)
-        current.last_price_market_cap_sol = event.get("marketCapSol")
-        current.v_sol_in_bonding_curve = event.get("vSolInBondingCurve")
-        current.v_tokens_in_bonding_curve = event.get("vTokensInBondingCurve")
+        current.last_price_market_cap_sol = _number(event.get("marketCapSol")) or None
+        current.v_sol_in_bonding_curve = _number(event.get("vSolInBondingCurve")) or None
+        current.v_tokens_in_bonding_curve = _number(event.get("vTokensInBondingCurve")) or None
+        broker.record({"event": "trade_tick", "mint": mint, "tx_type": kind,
+                       "sol_amount": sol_amount, "token_amount": token_amount,
+                       "market_cap_sol": current.last_price_market_cap_sol,
+                       "v_sol_in_bonding_curve": current.v_sol_in_bonding_curve,
+                       "v_tokens_in_bonding_curve": current.v_tokens_in_bonding_curve})
         decision = strategy.evaluate(tokens[mint], current)
         broker.record_candidate(mint, decision.reason, decision.accepted, decision.score)
-        if decision.accepted:
+        # PumpPortal's public stream does not provide verified holder distribution.
+        # Missing creator concentration therefore blocks entries rather than guessing.
+        if decision.accepted and mint not in entered:
             gate = risk.authorize_entry(time.monotonic(), settings.risk_max_trade_sol)
-            if gate.allowed and current.last_price_market_cap_sol:
-                result = broker.simulate_buy(mint, gate.allocation_sol,
-                    current.last_price_market_cap_sol)
+            price = sol_amount / token_amount if token_amount > 0 else 0.0
+            if gate.allowed and price > 0:
+                result = broker.simulate_buy(mint, gate.allocation_sol, price)
                 console.print(f"[green]PAPER[/green] {tokens[mint].symbol}: "
                               f"score={decision.score:.1f} {result}")
                 if result["ok"]:
                     risk.record_entry(time.monotonic())
-                    # One paper entry per mint for now; real exit logic is deliberately absent.
-                    current.creator_holding_pct = 100.0
+                    entered.add(mint)
+
+
+def _number(value) -> float:
+    try:
+        number = float(value)
+        return number if number >= 0 else 0.0
+    except (TypeError, ValueError):
+        return 0.0
 
 
 def main() -> None:
