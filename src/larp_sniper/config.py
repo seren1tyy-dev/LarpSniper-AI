@@ -13,6 +13,7 @@ class Settings(BaseSettings):
     sniper_min_buys: int = Field(default=3, ge=1)
     sniper_min_buy_sol: float = Field(default=0.5, ge=0)
     sniper_max_creator_holding_pct: float = Field(default=10.0, ge=0, le=100)
+    sniper_max_top10_holding_pct: float = Field(default=80.0, ge=0, le=100)
     sniper_min_score: float = Field(default=55.0, ge=0, le=100)
     risk_max_trade_sol: float = Field(default=0.05, gt=0)
     risk_max_open_positions: int = Field(default=2, ge=1)
