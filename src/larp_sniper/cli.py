@@ -56,7 +56,8 @@ async def run(settings: Settings) -> None:
             if is_launch:
                 try:
                     token = TokenLaunch(
-                        mint=mint, name=str(event.get("name", "")),
+                        mint=mint,
+                        name=str(event.get("name", "")),
                         symbol=str(event.get("symbol", "")),
                         creator=str(event.get("traderPublicKey", event.get("creator", ""))),
                         uri=str(event.get("uri", "")),
@@ -70,7 +71,8 @@ async def run(settings: Settings) -> None:
                     continue
                 tokens[mint] = token
                 stats[mint] = CandidateStats(
-                    mint=mint, first_seen=now,
+                    mint=mint,
+                    first_seen=now,
                     v_sol_in_bonding_curve=token.v_sol_in_bonding_curve,
                     v_tokens_in_bonding_curve=token.v_tokens_in_bonding_curve,
                 )
@@ -78,8 +80,14 @@ async def run(settings: Settings) -> None:
                     enrichment_tasks[mint] = asyncio.create_task(
                         enricher.snapshot(mint, token.creator), name=f"holder-{mint[:8]}"
                     )
-                broker.record({"event": "launch", "mint": mint, "symbol": token.symbol,
-                               "market_cap_sol": token.market_cap_sol})
+                broker.record(
+                    {
+                        "event": "launch",
+                        "mint": mint,
+                        "symbol": token.symbol,
+                        "market_cap_sol": token.market_cap_sol,
+                    }
+                )
                 console.print(f"[cyan]NEW[/cyan] {token.symbol or mint[:8]} {mint}")
                 continue
             if mint not in tokens:
@@ -92,15 +100,20 @@ async def run(settings: Settings) -> None:
                     snapshot = task.result()
                     stats[mint].creator_holding_pct = snapshot.creator_pct
                     stats[mint].top10_holding_pct = snapshot.top10_pct
-                    broker.record({
-                        "event": "holder_snapshot", "mint": mint,
-                        "creator_pct": snapshot.creator_pct,
-                        "top10_pct": snapshot.top10_pct, "slot": snapshot.slot,
-                        "fetched_at": snapshot.fetched_at,
-                    })
+                    broker.record(
+                        {
+                            "event": "holder_snapshot",
+                            "mint": mint,
+                            "creator_pct": snapshot.creator_pct,
+                            "top10_pct": snapshot.top10_pct,
+                            "slot": snapshot.slot,
+                            "fetched_at": snapshot.fetched_at,
+                        }
+                    )
                 except Exception as exc:
-                    broker.record({"event": "holder_snapshot_failed", "mint": mint,
-                                   "reason": str(exc)[:180]})
+                    broker.record(
+                        {"event": "holder_snapshot_failed", "mint": mint, "reason": str(exc)[:180]}
+                    )
                 finally:
                     enrichment_tasks.pop(mint, None)
 
@@ -117,20 +130,21 @@ async def run(settings: Settings) -> None:
             if isinstance(trader, str) and trader:
                 current.unique_traders.add(trader)
             current.last_price_market_cap_sol = _number(event.get("marketCapSol")) or None
-            current.v_sol_in_bonding_curve = (
-                _number(event.get("vSolInBondingCurve")) or None
-            )
-            current.v_tokens_in_bonding_curve = (
-                _number(event.get("vTokensInBondingCurve")) or None
-            )
+            current.v_sol_in_bonding_curve = _number(event.get("vSolInBondingCurve")) or None
+            current.v_tokens_in_bonding_curve = _number(event.get("vTokensInBondingCurve")) or None
             price = sol_amount / token_amount if token_amount > 0 else 0.0
-            broker.record({
-                "event": "trade_tick", "mint": mint, "tx_type": kind,
-                "sol_amount": sol_amount, "token_amount": token_amount,
-                "market_cap_sol": current.last_price_market_cap_sol,
-                "v_sol_in_bonding_curve": current.v_sol_in_bonding_curve,
-                "v_tokens_in_bonding_curve": current.v_tokens_in_bonding_curve,
-            })
+            broker.record(
+                {
+                    "event": "trade_tick",
+                    "mint": mint,
+                    "tx_type": kind,
+                    "sol_amount": sol_amount,
+                    "token_amount": token_amount,
+                    "market_cap_sol": current.last_price_market_cap_sol,
+                    "v_sol_in_bonding_curve": current.v_sol_in_bonding_curve,
+                    "v_tokens_in_bonding_curve": current.v_tokens_in_bonding_curve,
+                }
+            )
 
             # Every fresh trade marks open positions and may trigger an automatic paper exit.
             if mint in positions.open and price > 0:
@@ -140,12 +154,20 @@ async def run(settings: Settings) -> None:
                     sale = broker.simulate_sell(mint, position.tokens, price)
                     if sale["ok"]:
                         closed = positions.close(
-                            mint, price, fee_bps=settings.paper_fee_bps,
-                            slippage_bps=settings.paper_slippage_bps, reason=exit_reason,
+                            mint,
+                            price,
+                            fee_bps=settings.paper_fee_bps,
+                            slippage_bps=settings.paper_slippage_bps,
+                            reason=exit_reason,
                         )
                         risk.record_exit(closed["pnl_sol"])
-                        broker.record({"event": "position_closed", **closed,
-                                       "paper_balance_sol": broker.balance_sol})
+                        broker.record(
+                            {
+                                "event": "position_closed",
+                                **closed,
+                                "paper_balance_sol": broker.balance_sol,
+                            }
+                        )
                         console.print(
                             f"[yellow]EXIT[/yellow] {tokens[mint].symbol}: "
                             f"{exit_reason} P&L={closed['pnl_sol']:+.5f} SOL"
@@ -158,15 +180,20 @@ async def run(settings: Settings) -> None:
                 if gate.allowed and price > 0:
                     result = broker.simulate_buy(mint, gate.allocation_sol, price)
                     if result["ok"]:
-                        positions.add(mint, result["tokens"], result["effective_price"],
-                                      result["spent_sol"])
+                        positions.add(
+                            mint, result["tokens"], result["effective_price"], result["spent_sol"]
+                        )
                         risk.record_entry(time.monotonic())
                         entered.add(mint)
-                        broker.record({
-                            "event": "position_opened", "mint": mint,
-                            "tokens": result["tokens"], "entry_price": result["effective_price"],
-                            "cost_sol": result["spent_sol"],
-                        })
+                        broker.record(
+                            {
+                                "event": "position_opened",
+                                "mint": mint,
+                                "tokens": result["tokens"],
+                                "entry_price": result["effective_price"],
+                                "cost_sol": result["spent_sol"],
+                            }
+                        )
                         console.print(
                             f"[green]PAPER BUY[/green] {tokens[mint].symbol}: "
                             f"score={decision.score:.1f}"
@@ -175,8 +202,7 @@ async def run(settings: Settings) -> None:
             latency_samples.append(latency_ms)
             if len(latency_samples) > 5000:
                 del latency_samples[:1000]
-            broker.record({"event": "pipeline_metric", "mint": mint,
-                           "latency_ms": latency_ms})
+            broker.record({"event": "pipeline_metric", "mint": mint, "latency_ms": latency_ms})
     finally:
         for task in enrichment_tasks.values():
             task.cancel()
@@ -184,11 +210,10 @@ async def run(settings: Settings) -> None:
             await asyncio.gather(*enrichment_tasks.values(), return_exceptions=True)
         if latency_samples:
             ordered = sorted(latency_samples)
-            p95 = ordered[min(len(ordered) - 1, int(len(ordered) * .95))]
-            p99 = ordered[min(len(ordered) - 1, int(len(ordered) * .99))]
+            p95 = ordered[min(len(ordered) - 1, int(len(ordered) * 0.95))]
+            p99 = ordered[min(len(ordered) - 1, int(len(ordered) * 0.99))]
             console.print(
-                f"[bold]Pipeline latency[/bold] n={len(ordered)} "
-                f"p95={p95:.3f}ms p99={p99:.3f}ms"
+                f"[bold]Pipeline latency[/bold] n={len(ordered)} p95={p95:.3f}ms p99={p99:.3f}ms"
             )
 
 
@@ -213,10 +238,12 @@ def main() -> None:
         return
     if args.backtest:
         from .backtest import run_backtest
+
         run_backtest(args.backtest, settings)
         return
     if args.dashboard:
         from .dashboard import launch
+
         launch(settings)
         return
     try:
