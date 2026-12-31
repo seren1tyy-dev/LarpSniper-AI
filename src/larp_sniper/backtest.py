@@ -41,10 +41,10 @@ def run_backtest(path: str, settings: Settings) -> None:
         f"Events: {len(rows)} | buy fills: {len(fills)} | sell fills: {len(sells)} "
         f"| rejects: {len(rejects)}"
     )
-    console.print(
-        f"Execution success rate: {(len(fills) + len(sells)) / "
-        f"max(1, len(fills) + len(sells) + len(rejects)):.1%}"
+    success_rate = (len(fills) + len(sells)) / max(
+        1, len(fills) + len(sells) + len(rejects)
     )
+    console.print(f"Execution success rate: {success_rate:.1%}")
     console.print(f"Measured execution p95: {_percentile(execution, .95):.3f} ms")
     if pipeline:
         console.print(
