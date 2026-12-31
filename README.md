@@ -1,18 +1,22 @@
 # LarpSniper AI
 
-Async Pump.fun launch monitor, on-chain risk enrichment and paper-execution research terminal.
+Async Pump.fun launch monitor, Solana RPC concentration checks and paper-only position engine.
 
 **Execution remains paper-only.** No private keys, wallet signing, or mainnet transaction broadcast are implemented.
 
-## Features
-- PumpPortal launch and per-mint trade streams.
-- Solana RPC holder snapshot module using token supply, largest token accounts and creator-owned token accounts.
-- Snapshot metadata includes fetch time and slot; RPC errors, incomplete data and stale snapshots must fail closed.
-- Paper position lifecycle module with take-profit, stop-loss, trailing-stop and maximum holding-time rules.
-- Realized SOL P&L after configurable fee and slippage assumptions.
-- Reproducible scoring microbenchmarks reporting mean, median, p95 and p99 microseconds.
-- JSONL parsing benchmark reporting rows/second.
-- Dark read-only desktop monitor and captured-journal replay.
+## Integrated live pipeline
+- PumpPortal launch and per-mint trade streams with reconnect handling.
+- Non-blocking Solana RPC enrichment scheduled on token launch. It records supply, top-10 token-account concentration and creator-owned token-account balance.
+- Creator and top-10 concentration thresholds are hard gates. Missing, stale or failed enrichment blocks entry.
+- Trade events update open paper positions. Take-profit, stop-loss, trailing-stop and max-hold exits are simulated with fee and slippage assumptions.
+- Closed positions record realized SOL P&L; risk state tracks open positions and cumulative realized loss.
+- Each processed trade emits a `pipeline_metric` latency event. Replay reports mean, p95 and p99 event-processing latency.
+- Microbenchmarks separately measure scoring and JSONL parsing.
+
+## Important limits
+A Solana RPC top-10 largest-account sample is not a complete holder census. It cannot reliably identify all creator-linked wallets, coordinated clusters, or beneficial ownership. Treat it as a concentration signal, not proof that a token is safe. Public RPC endpoints may rate-limit or lag; failed or missing snapshots fail closed. For stronger anti-rug analysis, configure a dedicated indexer/holder analytics provider and validate its coverage.
+
+The position lifecycle is integrated into the live **paper** feed, but simulated exit fills depend on observed trade ticks and the simplified price estimate `solAmount / tokenAmount`. This is not a production-grade quote or execution model. Pipeline timings are local Python event-processing measurements; they exclude RPC round trips, network delay and chain confirmation. Historical profitability is not established by replaying paper journals.
 
 ## Install
 Python 3.12+:
@@ -25,12 +29,14 @@ cp .env.example .env
 larp-sniper --check-config
 ```
 
-## Important integration status
-The on-chain RPC and position lifecycle are implemented as isolated modules with tests, but are not yet wired into the live feed loop or dashboard. The RPC largest-account endpoint returns a bounded top-holder sample, not a complete holder census; it is not sufficient by itself to prove that creator-linked wallets or coordinated clusters are absent. Treat the result as a risk signal, never a safety guarantee. Public RPC rate limits and data lag also apply.
+## Run
+```bash
+larp-sniper
+larp-sniper --backtest data/events.jsonl
+larp-sniper --dashboard
+```
 
-Backtesting currently replays captured JSONL records. Valid historical strategy P&L still requires timestamped, complete launch/exit observations and realistic fill assumptions. Microbenchmarks measure local Python scoring/parsing only, not websocket, RPC, transaction submission or confirmation latency.
-
-## Commands
+## Quality checks
 ```bash
 ruff check .
 ruff format --check .
