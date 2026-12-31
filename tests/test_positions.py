@@ -26,8 +26,6 @@ def test_invalid_position_is_rejected():
     with pytest.raises(ValueError):
         manager.add("mint", 0, 1, 0.1)
 
-
-
 def test_paper_broker_sell_updates_balance_and_journal(tmp_path):
     from larp_sniper.config import Settings
     from larp_sniper.paper import PaperBroker
