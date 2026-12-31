@@ -1,61 +1,40 @@
 # LarpSniper AI
 
-Async Pump.fun launch monitor, explainable scoring engine, and paper-execution research terminal.
+Async Pump.fun launch monitor, on-chain risk enrichment and paper-execution research terminal.
 
-**Paper mode only.** No wallet signing, private-key storage, or mainnet transaction broadcast is implemented.
+**Execution remains paper-only.** No private keys, wallet signing, or mainnet transaction broadcast are implemented.
 
 ## Features
-
-- PumpPortal WebSocket: subscribe to new launches and dynamically subscribe to each mint's trade stream.
-- Per-token buy/sell counts, SOL flow, unique trader count, market-cap observations and virtual bonding-curve reserves.
-- Explainable 0–100 score with age, activity, buy flow, trader breadth, curve reserve and creator-concentration penalty.
-- Fail-closed risk handling: unavailable creator/holder concentration is not treated as safe.
-- Paper broker with fee/slippage assumptions, balance checks, execution latency and fill/reject counters.
-- Append-only JSONL journal containing launches, trade ticks, candidate decisions and simulated fills.
-- Native dark desktop monitor: `larp-sniper --dashboard`.
-- Journal replay report: `larp-sniper --backtest data/events.jsonl`.
-- GitHub Actions quality checks.
+- PumpPortal launch and per-mint trade streams.
+- Solana RPC holder snapshot module using token supply, largest token accounts and creator-owned token accounts.
+- Snapshot metadata includes fetch time and slot; RPC errors, incomplete data and stale snapshots must fail closed.
+- Paper position lifecycle module with take-profit, stop-loss, trailing-stop and maximum holding-time rules.
+- Realized SOL P&L after configurable fee and slippage assumptions.
+- Reproducible scoring microbenchmarks reporting mean, median, p95 and p99 microseconds.
+- JSONL parsing benchmark reporting rows/second.
+- Dark read-only desktop monitor and captured-journal replay.
 
 ## Install
-
 Python 3.12+:
-
 ```bash
 python -m venv .venv
-# Windows PowerShell: .venv\\Scripts\\Activate.ps1
+# Windows: .venv\\Scripts\\Activate.ps1
 # macOS/Linux: source .venv/bin/activate
 pip install -e ".[dev]"
 cp .env.example .env
 larp-sniper --check-config
-larp-sniper
 ```
 
-Open the desktop monitor in another terminal with `larp-sniper --dashboard`.
+## Important integration status
+The on-chain RPC and position lifecycle are implemented as isolated modules with tests, but are not yet wired into the live feed loop or dashboard. The RPC largest-account endpoint returns a bounded top-holder sample, not a complete holder census; it is not sufficient by itself to prove that creator-linked wallets or coordinated clusters are absent. Treat the result as a risk signal, never a safety guarantee. Public RPC rate limits and data lag also apply.
 
-## Pipeline
+Backtesting currently replays captured JSONL records. Valid historical strategy P&L still requires timestamped, complete launch/exit observations and realistic fill assumptions. Microbenchmarks measure local Python scoring/parsing only, not websocket, RPC, transaction submission or confirmation latency.
 
-`PumpPortal WebSocket -> launch registry -> per-mint trade subscription -> rolling metrics -> scoring -> risk gate -> paper fill simulator -> JSONL journal`
-
-## Important data limitations
-
-The public trade stream exposes trade/curve observations, not a complete independently verified holder-distribution snapshot. The strategy therefore refuses entry while creator concentration is unknown. A proper concentration/rug-risk gate needs a separate trusted on-chain account/holder enrichment service and must account for RPC lag, token accounts, creator-linked wallets and data freshness. This repository does not pretend that these checks already exist.
-
-The feed is a live stream, not a guaranteed complete historical archive. Backtesting replays captured JSONL observations and reports execution-simulation statistics. It cannot infer profitable P&L without subsequent verified exit prices; the report explicitly marks P&L unavailable where those records do not exist.
-
-## Execution and performance
-
-Paper fills use observed per-trade price (SOL amount / token amount), configured fee and slippage assumptions. Latency is local simulator processing time, not network or chain confirmation latency. No profitability or production-latency claim is made. For serious benchmarking, record source receive timestamps, use a stable low-latency RPC/data source, and compare replayed decisions with confirmed on-chain fills.
-
-## Configuration
-
-See `.env.example`. All monetary values are SOL. Tune thresholds using recorded data, not intuition.
-
-## Development
-
+## Commands
 ```bash
 ruff check .
 ruff format --check .
 pytest
 ```
 
-Memecoin launches are highly volatile and can lose their entire value. This is software for research and simulation, not investment advice.
+All amounts are SOL. Memecoin launches are exceptionally volatile and may lose their full value. This project makes no profitability claim.
