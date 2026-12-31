@@ -17,7 +17,7 @@ def stats(**overrides):
         "buys": 5,
         "buy_volume_sol": 2,
         "creator_holding_pct": 4,
-        "top10_holding_pct": 42,
+        "top10_holding_pct": 20,
         "v_sol_in_bonding_curve": 30,
     }
     data.update(overrides)
@@ -42,3 +42,9 @@ def test_rejects_old_token():
 
 def test_rejects_insufficient_buy_flow():
     assert not SniperStrategy(Settings()).evaluate(token(), stats(buys=0)).accepted
+
+
+def test_rejects_excessive_top10_concentration():
+    result = SniperStrategy(Settings()).evaluate(token(), stats(top10_holding_pct=81))
+    assert not result.accepted
+    assert "top-10 concentration" in result.reason
