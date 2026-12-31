@@ -60,7 +60,7 @@ def launch(settings) -> None:
     columns = ("time", "event", "mint", "score", "detail")
     table = ttk.Treeview(left, columns=columns, show="headings", height=12)
     for key, label, width in zip(columns, ("TIME", "EVENT", "MINT", "SCORE", "DETAIL"),
-                                 (135, 105, 220, 65, 300)):
+                                 (135, 105, 220, 65, 300), strict=True):
         table.heading(key, text=label)
         table.column(key, width=width, anchor="w")
     table.pack(fill="both", expand=True)
@@ -126,7 +126,9 @@ def launch(settings) -> None:
             ))
         positions.delete(0, "end")
         for row in [item for item in rows if item.get("event") == "paper_fill"][-12:]:
-            positions.insert("end", f'{str(row.get("mint", ""))[:10]}  {row.get("spent_sol", 0):.4f} SOL')
+            mint = str(row.get("mint", ""))[:10]
+            spent = row.get("spent_sol", 0)
+            positions.insert("end", f"{mint}  {spent:.4f} SOL")
         chart.delete("all")
         score_rows = [row for row in rows if row.get("event") == "candidate" and
                       isinstance(row.get("score"), (int, float))][-45:]
