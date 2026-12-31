@@ -18,6 +18,7 @@ def stats(**overrides):
         "buy_volume_sol": 2,
         "creator_holding_pct": 4,
         "top10_holding_pct": 42,
+        "v_sol_in_bonding_curve": 30,
     }
     data.update(overrides)
     return CandidateStats(**data)
