@@ -4,6 +4,12 @@ Async Pump.fun launch monitor, Solana RPC concentration checks and paper-only po
 
 **Execution remains paper-only.** No private keys, wallet signing, or mainnet transaction broadcast are implemented.
 
+## Risk limits and execution safety
+- Maximum paper allocation per buy: 0.5 SOL (`RISK_MAX_TRADE_SOL`).
+- Maximum realized daily loss: 0.1 SOL (`RISK_DAILY_LOSS_LIMIT_SOL`); the current UTC day's realized P&L is restored from the JSONL journal after restart.
+- Reaching the loss limit blocks new entries. It does not force-close existing positions.
+- Real wallet signing and transaction broadcast are not implemented; the engine remains paper-only.
+
 ## Integrated live pipeline
 - PumpPortal launch and per-mint trade streams with reconnect handling.
 - Non-blocking Solana RPC enrichment scheduled on token launch. It records supply, top-10 token-account concentration and creator-owned token-account balance.
