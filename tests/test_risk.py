@@ -1,5 +1,8 @@
-from datetime import datetime, timezone
 import json
+from datetime import datetime, timezone
+
+import pytest
+from pydantic import ValidationError
 
 from larp_sniper.config import Settings
 from larp_sniper.risk import RiskManager
@@ -12,6 +15,13 @@ def test_caps_allocation_and_limits_positions():
     assert decision.allowed and decision.allocation_sol == 0.5
     risk.record_entry(100.0)
     assert not risk.authorize_entry(200.0, 0.01).allowed
+
+
+def test_config_rejects_risk_limits_above_user_caps():
+    with pytest.raises(ValidationError):
+        Settings(risk_max_trade_sol=0.51)
+    with pytest.raises(ValidationError):
+        Settings(risk_daily_loss_limit_sol=0.11)
 
 
 def test_daily_loss_limit_stops_new_entries():
