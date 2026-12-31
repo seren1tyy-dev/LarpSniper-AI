@@ -1,4 +1,5 @@
 from datetime import datetime, timezone
+
 from pydantic import BaseModel, ConfigDict, Field
 
 
@@ -39,6 +40,7 @@ class CandidateStats(BaseModel):
     sell_volume_sol: float = 0.0
     unique_traders: set[str] = Field(default_factory=set)
     creator_holding_pct: float | None = None
+    top10_holding_pct: float | None = None
     first_seen: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     last_price_market_cap_sol: float | None = None
     v_sol_in_bonding_curve: float | None = None
