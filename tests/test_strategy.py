@@ -6,15 +6,13 @@ from larp_sniper.strategy import SniperStrategy
 
 
 def token(**overrides):
-    data = {"mint": "A" * 32, "created_at": datetime.now(timezone.utc),
-            "market_cap_sol": 20}
+    data = {"mint": "A" * 32, "created_at": datetime.now(timezone.utc), "market_cap_sol": 20}
     data.update(overrides)
     return TokenLaunch(**data)
 
 
 def stats(**overrides):
-    data = {"mint": "A" * 32, "buys": 5, "buy_volume_sol": 2,
-            "creator_holding_pct": 4}
+    data = {"mint": "A" * 32, "buys": 5, "buy_volume_sol": 2, "creator_holding_pct": 4}
     data.update(overrides)
     return CandidateStats(**data)
 
