@@ -1,65 +1,54 @@
 # LarpSniper AI
 
-A latency-conscious Pump.fun launch monitor and rule-based sniper research engine.
+Async Pump.fun launch monitor, explainable scoring engine, and paper-execution research terminal.
 
-> **Default mode is paper trading.** This repository does not enable live signing or submit mainnet trades. Never put a seed phrase or private key in source code, issues, logs, or GitHub Actions.
+**Paper mode only.** No wallet signing, private-key storage, or mainnet transaction broadcast is implemented.
 
-## Current scope
+## Features
 
-- Async PumpPortal WebSocket client for new-token events, reconnect with bounded exponential backoff, ping/health tracking.
-- Typed token/event models and a normalized feed interface.
-- Deterministic sniper filter with configurable age, market-cap, buy-flow and creator concentration gates (unknown data fails closed).
-- Risk engine with per-trade budget, open-position cap, daily loss stop and cooldown.
-- Paper broker with fee/slippage assumptions, position accounting and an append-only JSONL event journal.
-- CLI status/config validation and unit tests.
+- PumpPortal WebSocket: subscribe to new launches and dynamically subscribe to each mint's trade stream.
+- Per-token buy/sell counts, SOL flow, unique trader count, market-cap observations and virtual bonding-curve reserves.
+- Explainable 0–100 score with age, activity, buy flow, trader breadth, curve reserve and creator-concentration penalty.
+- Fail-closed risk handling: unavailable creator/holder concentration is not treated as safe.
+- Paper broker with fee/slippage assumptions, balance checks, execution latency and fill/reject counters.
+- Append-only JSONL journal containing launches, trade ticks, candidate decisions and simulated fills.
+- Native dark desktop monitor: `larp-sniper --dashboard`.
+- Journal replay report: `larp-sniper --backtest data/events.jsonl`.
+- GitHub Actions quality checks.
 
-## Quick start
+## Install
 
-Requires Python 3.12+.
+Python 3.12+:
 
 ```bash
 python -m venv .venv
-# Windows: .venv\\Scripts\\activate
+# Windows PowerShell: .venv\\Scripts\\Activate.ps1
 # macOS/Linux: source .venv/bin/activate
 pip install -e ".[dev]"
-python -m larp_sniper --check-config
-python -m larp_sniper
+cp .env.example .env
+larp-sniper --check-config
+larp-sniper
 ```
 
-The monitor connects to PumpPortal's public data WebSocket. The paper engine records candidates and simulated decisions; it does not broadcast transactions.
+Open the desktop monitor in another terminal with `larp-sniper --dashboard`.
+
+## Pipeline
+
+`PumpPortal WebSocket -> launch registry -> per-mint trade subscription -> rolling metrics -> scoring -> risk gate -> paper fill simulator -> JSONL journal`
+
+## Important data limitations
+
+The public trade stream exposes trade/curve observations, not a complete independently verified holder-distribution snapshot. The strategy therefore refuses entry while creator concentration is unknown. A proper concentration/rug-risk gate needs a separate trusted on-chain account/holder enrichment service and must account for RPC lag, token accounts, creator-linked wallets and data freshness. This repository does not pretend that these checks already exist.
+
+The feed is a live stream, not a guaranteed complete historical archive. Backtesting replays captured JSONL observations and reports execution-simulation statistics. It cannot infer profitable P&L without subsequent verified exit prices; the report explicitly marks P&L unavailable where those records do not exist.
+
+## Execution and performance
+
+Paper fills use observed per-trade price (SOL amount / token amount), configured fee and slippage assumptions. Latency is local simulator processing time, not network or chain confirmation latency. No profitability or production-latency claim is made. For serious benchmarking, record source receive timestamps, use a stable low-latency RPC/data source, and compare replayed decisions with confirmed on-chain fills.
 
 ## Configuration
 
-Copy `.env.example` to `.env`. Tune thresholds only after replay/backtesting. Defaults are deliberately conservative.
-
-| Setting | Meaning |
-|---|---|
-| `SNIPER_MAX_TOKEN_AGE_SECONDS` | Maximum token age accepted |
-| `SNIPER_MIN_BUYS` | Minimum observed buys |
-| `SNIPER_MIN_BUY_SOL` | Minimum aggregate buy flow in SOL |
-| `RISK_MAX_TRADE_SOL` | Maximum simulated allocation |
-| `RISK_MAX_OPEN_POSITIONS` | Concurrent paper positions |
-| `RISK_DAILY_LOSS_LIMIT_SOL` | Stop opening positions after this loss |
-| `PAPER_SLIPPAGE_BPS` | Simulated slippage in basis points |
-| `PAPER_FEE_BPS` | Fee assumption in basis points |
-
-## Architecture
-
-`feed -> normalizer -> strategy -> risk gate -> paper broker -> journal`
-
-The feed is isolated from strategy and execution so a different compliant data provider can be added without changing decision logic. The first implementation intentionally avoids undocumented private endpoints and respects provider rate limits.
-
-## Performance work
-
-The hot path is event-driven and asyncio-based: no polling loop per token, no blocking network calls, bounded reconnect delay, and O(1) candidate state updates. Benchmark before claiming latency numbers. Production deployment should use a low-latency RPC/data provider, regional proximity, persistent metrics, and replay tests.
-
-## Safety and limitations
-
-- Paper mode only; there is no live order executor or private-key handling.
-- On-chain token metadata is incomplete at launch. Missing safety signals are treated as unknown, not as safe.
-- Creator/holder concentration checks require a trusted enriched data source; this starter does not fabricate those values.
-- Simulated fills are not equivalent to real execution. Fees, priority fees, MEV, failed transactions, bonding-curve movement and network congestion can materially change outcomes.
-- Memecoin trading can result in a total loss. This is engineering software, not investment advice.
+See `.env.example`. All monetary values are SOL. Tune thresholds using recorded data, not intuition.
 
 ## Development
 
@@ -69,4 +58,4 @@ ruff format --check .
 pytest
 ```
 
-MIT license.
+Memecoin launches are highly volatile and can lose their entire value. This is software for research and simulation, not investment advice.
