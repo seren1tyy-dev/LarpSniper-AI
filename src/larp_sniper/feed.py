@@ -11,7 +11,7 @@ log = logging.getLogger(__name__)
 
 
 class PumpPortalFeed:
-    """Single multiplexed public stream for launches and trade ticks."""
+    """Reconnectable public launch stream with per-mint trade subscriptions."""
 
     def __init__(self, url: str, max_backoff: float = 30.0):
         self.url = url
@@ -19,6 +19,7 @@ class PumpPortalFeed:
 
     async def events(self) -> AsyncIterator[dict[str, Any]]:
         delay = 0.5
+        subscribed: set[str] = set()
         while True:
             try:
                 async with connect(
@@ -27,12 +28,22 @@ class PumpPortalFeed:
                 ) as ws:
                     await ws.send(json.dumps({"method": "subscribeNewToken"}))
                     await ws.send(json.dumps({"method": "subscribeMigration"}))
+                    subscribed.clear()
                     delay = 0.5
                     async for raw in ws:
                         try:
                             payload = json.loads(raw)
-                            if isinstance(payload, dict):
-                                yield payload
+                            if not isinstance(payload, dict):
+                                continue
+                            mint = payload.get("mint")
+                            is_launch = (str(payload.get("txType", "")).lower() == "create"
+                                         or ("name" in payload and "symbol" in payload))
+                            if is_launch and isinstance(mint, str) and mint not in subscribed:
+                                await ws.send(json.dumps({
+                                    "method": "subscribeTokenTrade", "keys": [mint]
+                                }))
+                                subscribed.add(mint)
+                            yield payload
                         except (ValueError, TypeError):
                             log.debug("Ignoring malformed feed message")
             except asyncio.CancelledError:
@@ -41,7 +52,3 @@ class PumpPortalFeed:
                 log.warning("Feed disconnected (%s); retrying in %.1fs", exc, delay)
                 await asyncio.sleep(delay + random.uniform(0, delay * 0.15))
                 delay = min(delay * 2, self.max_backoff)
-
-    async def subscribe_token_trades(self, ws, mints: list[str]) -> None:
-        if mints:
-            await ws.send(json.dumps({"method": "subscribeTokenTrade", "keys": mints}))
