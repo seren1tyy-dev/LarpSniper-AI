@@ -11,5 +11,5 @@ def test_backtest_replays_journal_without_claiming_pnl(tmp_path, capsys):
     )
     run_backtest(str(journal), Settings())
     output = capsys.readouterr().out
-    assert "simulated fills: 1" in output
+    assert "buy fills: 1" in output
     assert "P&L: unavailable" in output
