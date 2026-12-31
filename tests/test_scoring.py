@@ -19,6 +19,6 @@ def test_score_rewards_broad_positive_flow():
     token = TokenLaunch(mint="B" * 32, created_at=datetime.now(timezone.utc), market_cap_sol=10)
     stats = CandidateStats(mint=token.mint, buys=12, sells=1, buy_volume_sol=3,
                            sell_volume_sol=.1, unique_traders={str(i) for i in range(12)},
-                           creator_holding_pct=2, v_sol_in_bonding_curve=30)
+                           creator_holding_pct=2, top10_holding_pct=42, v_sol_in_bonding_curve=30)
     score, _ = strategy.score(token, stats)
     assert score > 70
