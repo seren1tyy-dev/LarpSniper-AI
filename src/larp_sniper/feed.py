@@ -23,8 +23,12 @@ class PumpPortalFeed:
         while True:
             try:
                 async with connect(
-                    self.url, ping_interval=20, ping_timeout=20, close_timeout=5,
-                    max_size=1_048_576, open_timeout=10,
+                    self.url,
+                    ping_interval=20,
+                    ping_timeout=20,
+                    close_timeout=5,
+                    max_size=1_048_576,
+                    open_timeout=10,
                 ) as ws:
                     await ws.send(json.dumps({"method": "subscribeNewToken"}))
                     await ws.send(json.dumps({"method": "subscribeMigration"}))
@@ -36,12 +40,13 @@ class PumpPortalFeed:
                             if not isinstance(payload, dict):
                                 continue
                             mint = payload.get("mint")
-                            is_launch = (str(payload.get("txType", "")).lower() == "create"
-                                         or ("name" in payload and "symbol" in payload))
+                            is_launch = str(payload.get("txType", "")).lower() == "create" or (
+                                "name" in payload and "symbol" in payload
+                            )
                             if is_launch and isinstance(mint, str) and mint not in subscribed:
-                                await ws.send(json.dumps({
-                                    "method": "subscribeTokenTrade", "keys": [mint]
-                                }))
+                                await ws.send(
+                                    json.dumps({"method": "subscribeTokenTrade", "keys": [mint]})
+                                )
                                 subscribed.add(mint)
                             yield payload
                         except (ValueError, TypeError):
