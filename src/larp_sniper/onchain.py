@@ -1,4 +1,5 @@
 """Solana RPC enrichment. Missing, stale or partial data is never considered safe."""
+
 import asyncio
 import json
 import time
@@ -25,10 +26,12 @@ class SolanaHolderEnricher:
 
     def _rpc(self, method: str, params: list) -> dict:
         self._request_id += 1
-        body = json.dumps({"jsonrpc": "2.0", "id": self._request_id,
-                           "method": method, "params": params}).encode()
-        request = urllib.request.Request(self.rpc_url, data=body,
-            headers={"Content-Type": "application/json"}, method="POST")
+        body = json.dumps(
+            {"jsonrpc": "2.0", "id": self._request_id, "method": method, "params": params}
+        ).encode()
+        request = urllib.request.Request(
+            self.rpc_url, data=body, headers={"Content-Type": "application/json"}, method="POST"
+        )
         with urllib.request.urlopen(request, timeout=self.timeout) as response:
             payload = json.loads(response.read())
         if "error" in payload or "result" not in payload:
@@ -42,8 +45,10 @@ class SolanaHolderEnricher:
         started = time.time()
         supply = self._rpc("getTokenSupply", [mint, {"commitment": "confirmed"}])
         largest = self._rpc("getTokenLargestAccounts", [mint, {"commitment": "confirmed"}])
-        creator_accounts = self._rpc("getTokenAccountsByOwner", [
-            creator, {"mint": mint}, {"encoding": "jsonParsed", "commitment": "confirmed"}])
+        creator_accounts = self._rpc(
+            "getTokenAccountsByOwner",
+            [creator, {"mint": mint}, {"encoding": "jsonParsed", "commitment": "confirmed"}],
+        )
         value = supply.get("value") or {}
         amount = int(value.get("amount", "0"))
         decimals = int(value.get("decimals", 0))
@@ -57,7 +62,10 @@ class SolanaHolderEnricher:
         if time.time() - started > self.max_age_seconds:
             raise RuntimeError("holder snapshot exceeded freshness budget")
         return HolderSnapshot(
-            supply_raw=amount, decimals=decimals,
+            supply_raw=amount,
+            decimals=decimals,
             creator_pct=creator_amount / amount * 100,
             top10_pct=sum(top_amounts[:10]) / amount * 100,
-            fetched_at=time.time(), slot=supply.get("context", {}).get("slot"))
+            fetched_at=time.time(),
+            slot=supply.get("context", {}).get("slot"),
+        )
