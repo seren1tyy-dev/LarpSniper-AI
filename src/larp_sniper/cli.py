@@ -50,7 +50,10 @@ async def run(settings: Settings) -> None:
             if not isinstance(mint, str):
                 continue
             now = datetime.now(timezone.utc)
-            if kind in {"create", "newtoken", "new_token"} or ("name" in event and "symbol" in event):
+            is_launch = kind in {"create", "newtoken", "new_token"} or (
+                "name" in event and "symbol" in event
+            )
+            if is_launch:
                 try:
                     token = TokenLaunch(
                         mint=mint, name=str(event.get("name", "")),
