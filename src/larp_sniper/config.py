@@ -1,0 +1,20 @@
+from pydantic import Field
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
+
+    pumpportal_ws_url: str = "wss://pumpportal.fun/api/data"
+    sniper_max_token_age_seconds: int = Field(default=90, ge=1, le=3600)
+    sniper_min_buys: int = Field(default=3, ge=1)
+    sniper_min_buy_sol: float = Field(default=0.5, ge=0)
+    sniper_max_creator_holding_pct: float = Field(default=10.0, ge=0, le=100)
+    risk_max_trade_sol: float = Field(default=0.05, gt=0)
+    risk_max_open_positions: int = Field(default=2, ge=1)
+    risk_daily_loss_limit_sol: float = Field(default=0.10, gt=0)
+    risk_cooldown_seconds: int = Field(default=30, ge=0)
+    paper_slippage_bps: int = Field(default=150, ge=0, le=5000)
+    paper_fee_bps: int = Field(default=100, ge=0, le=2000)
+    paper_starting_balance_sol: float = Field(default=1.0, gt=0)
+    journal_path: str = "data/events.jsonl"
