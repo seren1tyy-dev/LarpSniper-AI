@@ -46,6 +46,27 @@ class PaperBroker:
         self.record({"event": "paper_fill" if result["ok"] else "paper_reject", **result})
         return result
 
+    def simulate_sell(self, mint: str, tokens: float, reference_price: float) -> dict:
+        started = time.perf_counter()
+        if tokens <= 0 or reference_price <= 0:
+            self.failures += 1
+            result = {"ok": False, "reason": "invalid token amount or price"}
+        else:
+            slip = self.settings.paper_slippage_bps / 10_000
+            fee = self.settings.paper_fee_bps / 10_000
+            effective_price = reference_price * (1 - slip)
+            proceeds = tokens * effective_price * (1 - fee)
+            self.balance_sol += proceeds
+            self.fills += 1
+            result = {"ok": True, "mint": mint, "tokens": tokens,
+                      "reference_price": reference_price, "effective_price": effective_price,
+                      "proceeds_sol": proceeds, "slippage_bps": self.settings.paper_slippage_bps,
+                      "fee_bps": self.settings.paper_fee_bps}
+        result["latency_ms"] = (time.perf_counter() - started) * 1000
+        self.latencies_ms.append(result["latency_ms"])
+        self.record({"event": "paper_sell" if result["ok"] else "paper_reject", **result})
+        return result
+
     @property
     def success_rate(self) -> float:
         total = self.fills + self.failures
