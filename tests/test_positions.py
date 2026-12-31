@@ -29,3 +29,23 @@ def test_invalid_position_is_rejected():
     manager = PositionManager()
     with pytest.raises(ValueError):
         manager.add("mint", 0, 1, .1)
+
+
+
+def test_paper_broker_sell_updates_balance_and_journal(tmp_path):
+    from larp_sniper.config import Settings
+    from larp_sniper.paper import PaperBroker
+
+    settings = Settings(
+        journal_path=str(tmp_path / "events.jsonl"),
+        paper_starting_balance_sol=1,
+        paper_fee_bps=0,
+        paper_slippage_bps=0,
+    )
+    broker = PaperBroker(settings)
+    buy = broker.simulate_buy("mint", .1, 1)
+    assert buy["ok"]
+    sell = broker.simulate_sell("mint", buy["tokens"], 1.2)
+    assert sell["ok"]
+    assert broker.balance_sol == pytest.approx(1.02)
+    assert '"event":"paper_sell"' in (tmp_path / "events.jsonl").read_text()
