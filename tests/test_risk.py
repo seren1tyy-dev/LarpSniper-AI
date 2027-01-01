@@ -48,6 +48,7 @@ def test_non_finite_journal_pnl_cannot_bypass_daily_loss_guard(tmp_path):
     risk = RiskManager(Settings(journal_path=str(journal), risk_daily_loss_limit_sol=0.1))
     assert risk.state.realized_pnl_sol == 0.0
 
+
 def test_daily_loss_is_restored_from_journal(tmp_path):
     journal = tmp_path / "events.jsonl"
     journal.write_text(
