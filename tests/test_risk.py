@@ -37,6 +37,16 @@ def test_daily_loss_limit_stops_new_entries():
     assert not risk.authorize_entry(100.0, 0.01).allowed
 
 
+def test_non_finite_journal_pnl_cannot_bypass_daily_loss_guard(tmp_path):
+    journal = tmp_path / "events.jsonl"
+    journal.write_text(
+        json.dumps({"event": "position_closed", "ts": datetime.now(timezone.utc).isoformat(), "pnl_sol": float("nan")}) + "\\n",
+        encoding="utf-8",
+    )
+    risk = RiskManager(Settings(journal_path=str(journal), risk_daily_loss_limit_sol=0.1))
+    assert risk.state.realized_pnl_sol == 0.0
+
+
 def test_daily_loss_is_restored_from_journal(tmp_path):
     journal = tmp_path / "events.jsonl"
     journal.write_text(
