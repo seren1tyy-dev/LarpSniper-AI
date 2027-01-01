@@ -57,6 +57,8 @@ class RiskManager:
 
     def authorize_entry(self, now_monotonic: float, requested_sol: float) -> RiskDecision:
         self._roll_day()
+        if not math.isfinite(now_monotonic) or not math.isfinite(requested_sol):
+            return RiskDecision(False, 0.0, "risk inputs must be finite numbers")
         if self.state.realized_pnl_sol <= -self.settings.risk_daily_loss_limit_sol:
             return RiskDecision(False, 0.0, "daily loss limit reached")
         if self.state.open_positions >= self.settings.risk_max_open_positions:
