@@ -17,6 +17,12 @@ def test_caps_allocation_and_limits_positions():
     assert not risk.authorize_entry(200.0, 0.01).allowed
 
 
+def test_rejects_non_finite_entry_inputs():
+    risk = RiskManager(Settings())
+    assert not risk.authorize_entry(100.0, float("nan")).allowed
+    assert not risk.authorize_entry(float("inf"), 0.1).allowed
+
+
 def test_config_rejects_risk_limits_above_user_caps():
     with pytest.raises(ValidationError):
         Settings(risk_max_trade_sol=0.51)
