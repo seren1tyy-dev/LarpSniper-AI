@@ -65,3 +65,15 @@ def test_daily_loss_is_restored_from_journal(tmp_path):
     risk = RiskManager(Settings(journal_path=str(journal), risk_daily_loss_limit_sol=0.1))
     assert risk.state.realized_pnl_sol == -0.1
     assert not risk.authorize_entry(100.0, 0.01).allowed
+
+
+def test_daily_journal_overflow_does_not_poison_risk_state(tmp_path):
+    journal = tmp_path / "events.jsonl"
+    now = datetime.now(timezone.utc).isoformat()
+    events = [
+        {"event": "position_closed", "ts": now, "pnl_sol": 1.7e308},
+        {"event": "position_closed", "ts": now, "pnl_sol": 1.7e308},
+    ]
+    journal.write_text("\\n".join(json.dumps(item) for item in events), encoding="utf-8")
+    risk = RiskManager(Settings(journal_path=str(journal), risk_daily_loss_limit_sol=0.1))
+    assert risk.state.realized_pnl_sol == 1.7e308
