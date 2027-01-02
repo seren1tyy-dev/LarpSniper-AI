@@ -44,7 +44,9 @@ class RiskManager:
                     timestamp = datetime.fromisoformat(str(event.get("ts", "")))
                     pnl = float(event.get("pnl_sol", 0.0))
                     if timestamp.date().isoformat() == today and math.isfinite(pnl):
-                        total += pnl
+                        updated_total = total + pnl
+                        if math.isfinite(updated_total):
+                            total = updated_total
                 except (ValueError, TypeError, json.JSONDecodeError):
                     continue
         except OSError:
