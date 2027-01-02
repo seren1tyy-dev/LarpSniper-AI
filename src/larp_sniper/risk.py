@@ -1,4 +1,5 @@
 import json
+import math
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -41,8 +42,11 @@ class RiskManager:
                     if event.get("event") != "position_closed":
                         continue
                     timestamp = datetime.fromisoformat(str(event.get("ts", "")))
-                    if timestamp.date().isoformat() == today:
-                        total += float(event.get("pnl_sol", 0.0))
+                    pnl = float(event.get("pnl_sol", 0.0))
+                    if timestamp.date().isoformat() == today and math.isfinite(pnl):
+                        updated_total = total + pnl
+                        if math.isfinite(updated_total):
+                            total = updated_total
                 except (ValueError, TypeError, json.JSONDecodeError):
                     continue
         except OSError:
@@ -57,6 +61,8 @@ class RiskManager:
 
     def authorize_entry(self, now_monotonic: float, requested_sol: float) -> RiskDecision:
         self._roll_day()
+        if not math.isfinite(now_monotonic) or not math.isfinite(requested_sol):
+            return RiskDecision(False, 0.0, "risk inputs must be finite numbers")
         if self.state.realized_pnl_sol <= -self.settings.risk_daily_loss_limit_sol:
             return RiskDecision(False, 0.0, "daily loss limit reached")
         if self.state.open_positions >= self.settings.risk_max_open_positions:
@@ -73,6 +79,8 @@ class RiskManager:
         self.state.last_entry_monotonic = now_monotonic
 
     def record_exit(self, pnl_sol: float) -> None:
+        if not math.isfinite(pnl_sol):
+            raise ValueError("realized PnL must be a finite number")
         self._roll_day()
         self.state.open_positions = max(0, self.state.open_positions - 1)
         self.state.realized_pnl_sol += pnl_sol
